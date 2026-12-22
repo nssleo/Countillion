@@ -1,0 +1,5 @@
+fastapi
+uvicorn
+discord.py>=2.4
+psycopg2-binary
+Pillow>=10.1
