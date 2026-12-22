@@ -1,1 +1,0 @@
-Put avatar PNGs here.
