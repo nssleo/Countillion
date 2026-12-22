@@ -1,1 +1,66 @@
-
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Countillion</title>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Atkinson+Hyperlegible&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#101a33;--line:#1d2b50;--fg:#f4f6ff;--gold:#ffc233;--mint:#57e3b1;--bad:#ff6b7a}
+body{margin:auto;max-width:36rem;padding:1rem;color:var(--fg);font:17px 'Atkinson Hyperlegible',sans-serif;background:var(--bg) linear-gradient(var(--line) 1px,transparent 1px) 0 0/100% 2.4rem}
+h1,h2,h3,.big{font-family:'Big Shoulders Display',Impact,sans-serif;margin:.6em 0 .3em}
+h1{display:flex;gap:3px;font-size:clamp(1.6rem,8vw,3rem)}
+h1 span{flex:1;text-align:center;background:linear-gradient(#000 0,#27365f 50%,#000);border-radius:5px;padding:.1em 0}
+.big{font-size:6rem;color:var(--gold);font-variant-numeric:tabular-nums;line-height:1}
+button,input,a.btn{font:inherit;color:var(--fg);background:var(--line);border:2px solid #3b4d80;border-radius:8px;padding:.6rem 1rem;cursor:pointer;text-decoration:none;box-sizing:border-box}
+button.go,a.btn{background:var(--gold);border-color:var(--gold);color:#101a33}
+nav{display:flex;gap:.4rem;flex-wrap:wrap}input{width:100%;margin-bottom:.5rem}
+.card{display:block;width:100%;text-align:left;margin:.6rem 0;border-color:var(--mint)}
+.row{display:flex;justify-content:space-between;gap:1rem;padding:.6rem 0;border-bottom:1px solid #3b4d80}
+.grid{display:grid;gap:2px;margin:1rem 0}.grid>*{position:relative}
+.grid button,.grid input{aspect-ratio:1;width:100%;min-width:0;padding:0;margin:0;text-align:center;text-transform:uppercase;border-radius:3px;border-width:1px}
+.grid .on{background:var(--mint);color:#101a33}.grid .bad{border:2px solid var(--bad)}
+small{position:absolute;left:2px;top:0;font-size:9px}
+</style>
+<h1 id="logo" aria-label="Countillion"></h1>
+<nav id="nav"></nav><main id="m"></main>
+<script>
+const $=id=>document.getElementById(id),m=$('m');let timer,view=0,day='';
+for(const c of 'COUNTILLION'){const s=document.createElement('span');s.textContent=c;$('logo').append(s)}
+const el=(t,text='',p=m,cls='')=>{const e=document.createElement(t);e.textContent=text;e.className=cls;p.append(e);return e};
+const api=async(k,body)=>{const r=await fetch('/api/'+k,body&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Object.assign(Error(j.detail),{code:r.status});return j};
+const tiers=[['💧','Drop'],['🏃','Run'],['🏛️','Classic run'],['⚡','Speedrun'],['👑','10k pace']];
+const rank=n=>n>=350?'Absolute demon':n>=300?'Run ping spammer':n>=200?'Counter':n>=100?'Lurker':'Newbie';
+function results(d){const score=d.answers.reduce((t,a)=>t+a.pts,0),r=rank(score);
+ el('h2',r);const big=el('div',score,m,'big');
+ if(!matchMedia('(prefers-reduced-motion:reduce)').matches){let n=0;const go=()=>{n=Math.min(score,n+Math.ceil(score/40));big.textContent=n;if(n<score)requestAnimationFrame(go)};go()}
+ el('p','points out of 700');
+ const share=el('button','Share result',m,'go');share.onclick=async()=>{const text=`Countillion ${day}\n${score}/700, ${r}\n${d.answers.map(a=>a.tier===null?'❌':tiers[a.tier][0]).join('')}\n${location.origin}`;
+  try{if(navigator.share)await navigator.share({text});else{await navigator.clipboard.writeText(text);share.textContent='Copied'}}catch{}};
+ for(const[k,t]of[['crossword','Try playing today’s crossword!'],['wordsearch','Can you find every word in today’s word search?']])el('button',t,m,'card').onclick=()=>open_(k);
+ el('h2','Your answers');d.answers.forEach(a=>{const row=el('div','',m,'row'),l=el('div','',row);el('div',a.q,l);el('b',a.a||'No answer',l);
+  const t=a.tier===null?['❌','Miss']:tiers[a.tier];el('div',`${t[0]} ${t[1]} +${a.pts}`,row)});
+ el('h2','Today’s leaderboard');d.board.forEach(([name,p],i)=>{const row=el('div','',m,'row');el('span',`${i+1}. ${name}`,row);el('b',p,row)})}
+const games={
+async countillion(id){const show=async body=>{clearInterval(timer);const d=await api('countillion',body);if(id!==view)return;m.textContent='';
+  if(d.done)return results(d);
+  if(!d.prompt){el('h2',`Question ${d.i+1} of 7`);el('p','You have 30 seconds. The rarer your answer, the more it scores.');el('button',d.i?'Next question':'Start',m,'go').onclick=()=>show({start:true});return}
+  const clock=el('div',d.left,m,'big');el('h2',d.prompt);const inp=el('input');inp.setAttribute('aria-label','Your answer');let sent=false;
+  const send=()=>{if(sent)return;sent=true;show({i:d.i,answer:inp.value}).catch(fail)};
+  el('button','Lock in',m,'go').onclick=send;inp.onkeydown=e=>e.key==='Enter'&&send();inp.focus();
+  const end=Date.now()+d.left*1000;timer=setInterval(()=>{const left=Math.ceil((end-Date.now())/1000);clock.textContent=Math.max(0,left);if(left<=0)send()},250)};
+ await show({})},
+async wordsearch(id){const d=await api('wordsearch',{});if(id!==view)return;const n=d.grid.length;el('p','Tap the first and last letter of each word.');
+ const g=el('div','',m,'grid');g.style.gridTemplateColumns=`repeat(${n},1fr)`;const list=el('p'),b=[];let first=null;
+ const paint=f=>{Object.values(f).flat().forEach(i=>b[i].classList.add('on'));const left=d.words.filter(w=>!f[w]);list.textContent=left.join(', ')||'All found! Your role is on its way.'};
+ d.grid.flat().forEach((ch,i)=>{const x=el('button',ch,g);b.push(x);x.onclick=async()=>{if(first===null){first=i;x.classList.add('bad');return}
+  const a=first;first=null;b[a].classList.remove('bad');const dr=(i/n|0)-(a/n|0),dc=i%n-a%n,len=Math.max(Math.abs(dr),Math.abs(dc));
+  if(dr&&dc&&Math.abs(dr)!==Math.abs(dc))return;const path=[...Array(len+1).keys()].map(k=>a+k*(Math.sign(dr)*n+Math.sign(dc)));
+  try{paint((await api('wordsearch',{path})).found)}catch(e){list.textContent=e.message}}});paint(d.found)},
+async crossword(id){const d=await api('crossword',{});if(id!==view)return;const max=j=>Math.max(...d.cells.map(k=>+k.split(',')[j]));
+ const g=el('div','',m,'grid'),inp={},cols=max(1);g.style.gridTemplateColumns=`repeat(${cols},1fr)`;
+ for(let r=1;r<=max(0);r++)for(let c=1;c<=cols;c++){const box=el('div','',g),k=r+','+c;if(!d.cells.includes(k))continue;
+  const i=inp[k]=el('input','',box);i.maxLength=1;i.value=d.got[k]||'';i.setAttribute('aria-label',`Row ${r} column ${c}`);const s=d.clues.find(q=>q.r===r&&q.c===c);if(s)el('small',s.n,box)}
+ const out=el('p',d.done?'Solved!':'');el('button','Check answers',m,'go').onclick=async()=>{const cells={};for(const k in inp)cells[k]=inp[k].value;
+  try{const r=await api('crossword',{cells});for(const k in inp)inp[k].classList.toggle('bad',(r.wrong||[]).includes(k));out.textContent=r.done?'Solved! Your role is on its way.':r.wrong.length+' squares to fix'}catch(e){out.textContent=e.message}};
+ for(const[dir,name]of[['a','Across'],['d','Down']]){el('h3',name);d.clues.filter(q=>q.d===dir).sort((a,b)=>a.n-b.n).forEach(q=>el('p',`${q.n}. ${q.clue} (${q.len})`))}}};
+function fail(e){m.textContent='';el('p',e.message);if(e.code===401)el('a','Log in with Discord',m,'btn').href='/login'}
+function open_(k){clearInterval(timer);const id=++view;m.textContent='';scrollTo(0,0);games[k](id).catch(fail)}
+api('me').then(u=>{day=u.day;for(const[k,t]of[['countillion','Daily Countillion'],['crossword','Crossword'],['wordsearch','Word search']])el('button',t,$('nav')).onclick=()=>open_(k);
+ open_('countillion')}).catch(fail);
+</script></html>
