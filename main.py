@@ -1,4 +1,4 @@
-import os, io, json, time, hmac, base64, secrets, asyncio, sqlite3, datetime as dt
+import os, io, json, math, time, hmac, base64, secrets, asyncio, sqlite3, datetime as dt
 from contextlib import asynccontextmanager
 from urllib.parse import urlencode
 import aiohttp, discord
@@ -89,14 +89,14 @@ def answer_text(kind, d):
     return "\n".join(lines)
 
 def board_image(day, rows):
-    img = Image.new("RGB", (800, 140 + 52 * max(len(rows), 1)), "#101a33")
+    img = Image.new("RGB", (800, 140 + 52 * max(len(rows), 1)), "#000000")
     draw = ImageDraw.Draw(img)
     big, small = ImageFont.load_default(44), ImageFont.load_default(28)
-    draw.text((40, 30), f"Countillion {day}", font=big, fill="#ffc233")
+    draw.text((40, 30), f"Countillion {day}", font=big, fill="#ffffff")
     for i, (name, pts, _) in enumerate(rows):
         y = 110 + 52 * i
         draw.text((40, y), f"{i + 1}. {name[:30]}", font=small, fill="white")
-        draw.text((760, y), str(pts), font=small, fill="#ffc233", anchor="ra")
+        draw.text((760, y), str(pts), font=small, fill="#ffffff", anchor="ra")
     buf = io.BytesIO()
     img.save(buf, "PNG")
     buf.seek(0)
@@ -259,12 +259,16 @@ async def countillion(req: Request, body: dict):
     s = state("countillion", u, {"answers": [], "start": None})
     i = len(s["answers"])
     if s["start"] and i < len(qs):
-        late = time.time() - s["start"] > 32
+        spent = time.time() - s["start"]
+        late = spent > 32
         if late or body.get("i") == i:
             text = "" if late else str(body.get("answer", ""))[:80]
             hit = match(text, qs[i]["answers"])
-            s["answers"].append({"q": qs[i]["prompt"], "a": text, "as": hit[1] if hit else None, "tier": hit[0] if hit else None,
-                                 "pts": TIERS[hit[0]][1] if hit else 0})
+            # a wrong answer costs nothing but time; only the clock running out records a miss
+            if not hit and spent < 29.5:
+                return {"wrong": True}
+            s["answers"].append({"q": qs[i]["prompt"], "a": text, "as": hit[1] if hit else None,
+                                 "tier": hit[0] if hit else None, "pts": TIERS[hit[0]][1] if hit else 0})
             s["start"], i = None, i + 1
             keep("countillion", u, s)
             if i == len(qs):
@@ -276,7 +280,8 @@ async def countillion(req: Request, body: dict):
         keep("countillion", u, s)
     if not s["start"]:
         return {"i": i, "n": len(qs), "last": s["answers"][-1] if i else None, "total": sum(a["pts"] for a in s["answers"])}
-    return {"i": i, "n": len(qs), "prompt": qs[i]["prompt"], "left": max(0, int(30 - (time.time() - s["start"])))}
+    return {"i": i, "n": len(qs), "prompt": qs[i]["prompt"], "left": max(0, math.ceil(30 - (time.time() - s["start"]))),
+            "total": sum(a["pts"] for a in s["answers"])}
 
 @app.post("/api/wordsearch")
 async def wordsearch(req: Request, body: dict):

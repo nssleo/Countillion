@@ -55,14 +55,25 @@ def setup(tree, run, allowed, today):
             store(day, kind, draft(day, kind)[:-1])
             await show(i, day, kind)
 
-        async def publish(i):
-            if run("SELECT 1 FROM plays WHERE day=? AND kind=?", (day, kind)):
-                return await show(i, day, kind, "People have already played this day, so it's locked.")
+        async def publish(i, wipe=False):
+            if not wipe and run("SELECT 1 FROM plays WHERE day=? AND kind=?", (day, kind)):
+                confirm = discord.ui.View(timeout=300)
+                async def yes(i):
+                    await publish(i, True)
+                async def no(i):
+                    await show(i, day, kind)
+                button(confirm, "Wipe results and republish", yes, discord.ButtonStyle.danger)
+                button(confirm, "Cancel", no)
+                return await i.response.edit_message(content=f"People have played {kind} on {day}. Republishing deletes all their results for it.", view=confirm)
             await i.response.defer()
             try:
                 data = BUILD[kind](draft(day, kind))
             except ValueError as e:
-                return await i.edit_original_response(content=f"Not published: {e}"[:1900])
+                return await i.edit_original_response(content=f"Not published: {e}"[:1900], view=None)
+            if wipe:
+                # expiring the role flags makes the daily loop take the roles back
+                run("UPDATE flags SET day='0000-00-00' WHERE day=? AND tag LIKE ?", (day, f"role:{kind}:%"))
+                run("DELETE FROM plays WHERE day=? AND kind=?", (day, kind))
             run("INSERT INTO puzzles VALUES(?,?,?) ON CONFLICT(day,kind) DO UPDATE SET data=excluded.data",
                 (day, kind, json.dumps(data)))
             run("DELETE FROM flags WHERE day=? AND tag=?", (day, "posted:" + kind))
