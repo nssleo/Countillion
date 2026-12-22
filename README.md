@@ -25,3 +25,8 @@ Drafts are saved, so run the command again to carry on.
 
 ## Daily behaviour (midnight UTC)
 Finisher roles are removed, yesterday's leaderboard is posted, today's answers are posted.
+
+## Dive markers and avatars
+Edit static/landmarks.json (points, title, holder, count, avatar). Keep the commas and quotes.
+Put square PNG images in static/avatars using the file names in that file, e.g. bp.png.
+Without an image, a letter circle is shown.

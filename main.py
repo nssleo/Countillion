@@ -6,6 +6,7 @@ from discord import app_commands
 from discord.ext import tasks
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageDraw, ImageFont
 import builder
 from puzzles import TIERS, match
@@ -49,9 +50,9 @@ def flagged(day, tag):
     return bool(run("SELECT 1 FROM flags WHERE day=? AND tag=?", (day, tag)))
 
 def leaders(day):
-    rows = run("SELECT name,data FROM plays WHERE day=? AND kind='countillion'", (day,))
-    done = [(n, json.loads(d)) for n, d in rows]
-    return sorted([(n, sum(a["pts"] for a in d["answers"])) for n, d in done if len(d["answers"]) == len(load(day, "countillion") or [])],
+    rows = run("SELECT name,data,uid FROM plays WHERE day=? AND kind='countillion'", (day,))
+    done = [(n, json.loads(d), u) for n, d, u in rows]
+    return sorted([(n, sum(a["pts"] for a in d["answers"]), u) for n, d, u in done if len(d["answers"]) == len(load(day, "countillion") or [])],
                   key=lambda x: -x[1])[:10]
 
 # ---------- bot ----------
@@ -92,7 +93,7 @@ def board_image(day, rows):
     draw = ImageDraw.Draw(img)
     big, small = ImageFont.load_default(44), ImageFont.load_default(28)
     draw.text((40, 30), f"Countillion {day}", font=big, fill="#ffc233")
-    for i, (name, pts) in enumerate(rows):
+    for i, (name, pts, _) in enumerate(rows):
         y = 110 + 52 * i
         draw.text((40, y), f"{i + 1}. {name[:30]}", font=small, fill="white")
         draw.text((760, y), str(pts), font=small, fill="#ffc233", anchor="ra")
@@ -168,6 +169,7 @@ async def lifespan(app):
         await client.close()
 
 app = FastAPI(lifespan=lifespan)
+app.mount("/avatars", StaticFiles(directory="static/avatars"))
 
 @app.api_route("/", methods=["GET", "HEAD"])
 def home():
@@ -213,6 +215,28 @@ async def leaderboard(req: Request):
     user(req)
     return {"board": leaders(today())}
 
+@app.get("/landmarks.json")
+def landmarks():
+    return FileResponse("static/landmarks.json")
+
+@app.get("/icon.svg")
+def icon():
+    return FileResponse("static/icon.svg")
+
+@app.get("/api/player/{uid}")
+async def player(req: Request, uid: str):
+    me = user(req)
+    total = len(load(today(), "countillion") or [])
+    def answers(who):
+        r = run("SELECT name,data FROM plays WHERE day=? AND kind='countillion' AND uid=?", (today(), who))
+        return (r[0][0], json.loads(r[0][1])["answers"]) if r else ("", [])
+    if not total or len(answers(me["id"])[1]) < total:
+        raise HTTPException(403, "Finish today's Countillion to see other players' answers.")
+    name, got = answers(uid)
+    if len(got) < total:
+        raise HTTPException(404, "No finished result for that player.")
+    return {"name": name, "answers": got}
+
 # ---------- games ----------
 def state(kind, u, default):
     r = run("SELECT data FROM plays WHERE day=? AND kind=? AND uid=?", (today(), kind, u["id"]))
@@ -246,12 +270,12 @@ async def countillion(req: Request, body: dict):
             if i == len(qs):
                 asyncio.create_task(grant(today(), "countillion", u["id"]))
     if i == len(qs):
-        return {"done": True, "answers": s["answers"], "board": leaders(today())}
+        return {"done": True, "total": sum(a["pts"] for a in s["answers"]), "last": s["answers"][-1], "answers": s["answers"], "board": leaders(today())}
     if body.get("start") and not s["start"]:
         s["start"] = time.time()
         keep("countillion", u, s)
     if not s["start"]:
-        return {"i": i, "n": len(qs)}
+        return {"i": i, "n": len(qs), "last": s["answers"][-1] if i else None, "total": sum(a["pts"] for a in s["answers"])}
     return {"i": i, "n": len(qs), "prompt": qs[i]["prompt"], "left": max(0, int(30 - (time.time() - s["start"])))}
 
 @app.post("/api/wordsearch")
