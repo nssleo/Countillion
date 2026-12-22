@@ -7,7 +7,8 @@ from discord.ext import tasks
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from PIL import Image, ImageDraw, ImageFont
-from puzzles import TIERS, norm, parse_countillion, make_search, parse_cross
+import builder
+from puzzles import TIERS, match
 
 env = os.environ.get
 DB_URL, BASE = env("DATABASE_URL"), env("BASE_URL", "http://localhost:8000").rstrip("/")
@@ -50,7 +51,7 @@ def flagged(day, tag):
 def leaders(day):
     rows = run("SELECT name,data FROM plays WHERE day=? AND kind='countillion'", (day,))
     done = [(n, json.loads(d)) for n, d in rows]
-    return sorted([(n, sum(a["pts"] for a in d["answers"])) for n, d in done if len(d["answers"]) == 7],
+    return sorted([(n, sum(a["pts"] for a in d["answers"])) for n, d in done if len(d["answers"]) == len(load(day, "countillion") or [])],
                   key=lambda x: -x[1])[:10]
 
 # ---------- bot ----------
@@ -141,39 +142,7 @@ async def allowed(i):
         await i.response.send_message("You need the puzzle setter role.", ephemeral=True)
     return ok
 
-class Editor(discord.ui.Modal):
-    def __init__(self, kind, day, parser, hint):
-        super().__init__(title=f"{kind} {day}")
-        self.kind, self.day, self.parser = kind, day, parser
-        self.box = discord.ui.TextInput(label="Puzzle", style=discord.TextStyle.paragraph, placeholder=hint[:100])
-        self.add_item(self.box)
-
-    async def on_submit(self, i):
-        if run("SELECT 1 FROM plays WHERE day=? AND kind=?", (self.day, self.kind)):
-            return await i.response.send_message("People have already played this one, so it's locked.", ephemeral=True)
-        try:
-            data = self.parser(self.box.value)
-        except (ValueError, IndexError) as e:
-            return await i.response.send_message(f"Not saved: {e}\n```{self.box.value[:1500]}```", ephemeral=True)
-        run("INSERT INTO puzzles VALUES(?,?,?) ON CONFLICT(day,kind) DO UPDATE SET data=excluded.data",
-            (self.day, self.kind, json.dumps(data)))
-        run("DELETE FROM flags WHERE day=? AND tag=?", (self.day, "posted:" + self.kind))
-        await i.response.send_message(f"Saved {self.kind} for {self.day}.", ephemeral=True)
-
-def add_set(name, parser, hint):
-    async def cmd(i: discord.Interaction, date: str = ""):
-        if not await allowed(i):
-            return
-        try:
-            day = dt.date.fromisoformat(date or today()).isoformat()
-        except ValueError:
-            return await i.response.send_message("Use YYYY-MM-DD.", ephemeral=True)
-        await i.response.send_modal(Editor(name, day, parser, hint))
-    tree.add_command(app_commands.Command(name=name, description=f"Set the {name}", callback=cmd))
-
-add_set("countillion", parse_countillion, "Question | drop: a, b | run: c | classic: d | speedrun: e | 10k: f (7 lines)")
-add_set("wordsearch", make_search, "count, digit, streak")
-add_set("crossword", parse_cross, "word,row,column,across or down,clue")
+builder.setup(tree, run, allowed, today)
 
 @client.event
 async def on_ready():
@@ -239,6 +208,11 @@ async def callback(req: Request, code: str = "", state: str = ""):
 async def me(req: Request):
     return {**user(req), "day": today()}
 
+@app.get("/api/leaderboard")
+async def leaderboard(req: Request):
+    user(req)
+    return {"board": leaders(today())}
+
 # ---------- games ----------
 def state(kind, u, default):
     r = run("SELECT data FROM plays WHERE day=? AND kind=? AND uid=?", (today(), kind, u["id"]))
@@ -260,32 +234,32 @@ async def countillion(req: Request, body: dict):
     u, qs = user(req), need("countillion")
     s = state("countillion", u, {"answers": [], "start": None})
     i = len(s["answers"])
-    if s["start"] and i < 7:
+    if s["start"] and i < len(qs):
         late = time.time() - s["start"] > 32
         if late or body.get("i") == i:
             text = "" if late else str(body.get("answer", ""))[:80]
-            hit = qs[i]["answers"].get(norm(text))
-            s["answers"].append({"q": qs[i]["prompt"], "a": text, "tier": hit[0] if hit else None,
+            hit = match(text, qs[i]["answers"])
+            s["answers"].append({"q": qs[i]["prompt"], "a": text, "as": hit[1] if hit else None, "tier": hit[0] if hit else None,
                                  "pts": TIERS[hit[0]][1] if hit else 0})
             s["start"], i = None, i + 1
             keep("countillion", u, s)
-            if i == 7:
+            if i == len(qs):
                 asyncio.create_task(grant(today(), "countillion", u["id"]))
-    if i == 7:
+    if i == len(qs):
         return {"done": True, "answers": s["answers"], "board": leaders(today())}
     if body.get("start") and not s["start"]:
         s["start"] = time.time()
         keep("countillion", u, s)
     if not s["start"]:
-        return {"i": i}
-    return {"i": i, "prompt": qs[i]["prompt"], "left": max(0, int(30 - (time.time() - s["start"])))}
+        return {"i": i, "n": len(qs)}
+    return {"i": i, "n": len(qs), "prompt": qs[i]["prompt"], "left": max(0, int(30 - (time.time() - s["start"])))}
 
 @app.post("/api/wordsearch")
 async def wordsearch(req: Request, body: dict):
     u, d = user(req), need("wordsearch")
     found = state("wordsearch", u, {})
     path = body.get("path")
-    if isinstance(path, list) and 0 < len(path) <= 12:
+    if isinstance(path, list) and 0 < len(path) <= 15:
         n = len(d["grid"])
         if all(isinstance(p, int) and 0 <= p < n * n for p in path):
             steps = {(b // n - a // n, b % n - a % n) for a, b in zip(path, path[1:])}

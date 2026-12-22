@@ -19,8 +19,9 @@ CH_LEADERBOARD
 - Answer channels: hide from @everyone, allow only the matching role.
   Allow the bot to view and send in them.
 
-## Setting a Countillion (7 lines, one per question)
-Name a counting milestone | drop: 100, 1000 | run: 10000 | classic: 500 | speedrun: 1337 | 10k: 6969
+## Making puzzles
+Run /countillion, /crossword or /wordsearch (optional date YYYY-MM-DD), add items with the buttons, then press Publish.
+Drafts are saved, so run the command again to carry on.
 
 ## Daily behaviour (midnight UTC)
 Finisher roles are removed, yesterday's leaderboard is posted, today's answers are posted.

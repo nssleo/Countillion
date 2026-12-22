@@ -3,38 +3,59 @@ import random, re
 TIERS = [("drop", 10), ("run", 30), ("classic", 50), ("speedrun", 80), ("10k", 100)]
 
 def norm(s):
-    return re.sub(r"[^a-z0-9]", "", str(s).lower())
+    s = re.sub(r"(?<=\d),(?=\d{3})", "", str(s).lower())
+    s = re.sub(r"(\d+(?:\.\d+)?)([km])\b", lambda m: str(round(float(m[1]) * (1000 if m[2] == "k" else 10**6))), s)
+    return re.sub(r"[^a-z0-9]", "", s)
 
-def parse_countillion(text):
+def distance(a, b):
+    """Edit distance where swapping two neighbouring letters counts as one."""
+    d = [[i + j if not i * j else 0 for j in range(len(b) + 1)] for i in range(len(a) + 1)]
+    for i in range(1, len(a) + 1):
+        for j in range(1, len(b) + 1):
+            d[i][j] = min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (a[i-1] != b[j-1]))
+            if i > 1 and j > 1 and a[i-1] == b[j-2] and a[i-2] == b[j-1]:
+                d[i][j] = min(d[i][j], d[i-2][j-2] + 1)
+    return d[-1][-1]
+
+def match(text, table):
+    k = norm(text)
+    if k in table:
+        return table[k]
+    # numbers must be exact: 1000 is never a typo for 10000
+    close = [(distance(k, a), a) for a in table if re.findall(r"\d+", a) == re.findall(r"\d+", k)]
+    close = sorted(x for x in close if x[0] <= (2 if len(x[1]) >= 8 else 1 if len(x[1]) >= 4 else 0))
+    if close and (len(close) == 1 or close[0][0] < close[1][0]):
+        return table[close[0][1]]
+    return None
+
+def build_countillion(items):
     out = []
-    for line in filter(str.strip, text.splitlines()):
-        prompt, *groups = [p.strip() for p in line.split("|")]
-        table, top = {}, 0
-        for g in groups:
-            tier, words = g.split(":", 1)
-            t = [n for n, _ in TIERS].index(tier.strip().lower())
-            for w in filter(str.strip, words.split(",")):
-                table[norm(w)] = [t, w.strip()]
-                top += t == 4
-        if top != 1:
-            raise ValueError(f"each question needs exactly one 10k answer: {prompt}")
-        out.append({"prompt": prompt, "answers": table})
-    if len(out) != 7:
-        raise ValueError(f"need 7 questions, got {len(out)}")
+    for q in items:
+        table = {}
+        for t, words in enumerate(q["tiers"]):
+            for w in words:
+                if norm(w):
+                    table[norm(w)] = [t, w]
+        out.append({"prompt": q["prompt"], "answers": table})
+    if not out:
+        raise ValueError("Add a question first.")
     return out
 
-def make_search(text, size=12):
-    words = [re.sub(r"[^A-Z0-9]", "", w.upper()) for w in re.split(r"[,\n]", text)]
-    words = sorted({w for w in words if w}, key=len, reverse=True)
-    if not words or len(words[0]) > size:
-        raise ValueError(f"words must be 1-{size} characters")
-    dirs = [(y, x) for y in (-1, 0, 1) for x in (-1, 0, 1) if y or x]
-    for _ in range(200):
+def make_search(items):
+    words = sorted({norm(w).upper() for w in items} - {""}, key=len, reverse=True)
+    if not words or len(words[0]) > 15:
+        raise ValueError("Add words of up to 15 characters.")
+    start = min(15, max(12, len(words[0]) + 3))
+    dirs = [(0,1), (1,0), (1,1), (-1,1), (0,-1), (-1,0), (-1,-1), (1,-1)]
+    weights = [1, 1, 3, 3, 2, 2, 3, 3]  # favour diagonal and backwards
+    for attempt in range(600):
+        size = min(15, start + attempt // 150)
         g = [[""] * size for _ in range(size)]
         for w in words:
-            for _ in range(200):
-                (dr, dc), r, c = random.choice(dirs), random.randrange(size), random.randrange(size)
-                cells = [(r + dr * i, c + dc * i) for i in range(len(w))]
+            for _ in range(300):
+                dr, dc = random.choices(dirs, weights)[0]
+                r, c = random.randrange(size), random.randrange(size)
+                cells = [(r + dr*i, c + dc*i) for i in range(len(w))]
                 if all(0 <= y < size and 0 <= x < size and g[y][x] in ("", w[i]) for i, (y, x) in enumerate(cells)):
                     for i, (y, x) in enumerate(cells):
                         g[y][x] = w[i]
@@ -42,26 +63,75 @@ def make_search(text, size=12):
             else:
                 break
         else:
+            # filler comes from the words' own letters, so they blend in
             fill = "".join(words)
             return {"words": words, "grid": [[x or random.choice(fill) for x in row] for row in g]}
-    raise ValueError("couldn't fit the words, use fewer")
+    raise ValueError("Couldn't fit all the words. Remove a few.")
 
-def parse_cross(text):
+def fits(g, w, r, c, dr, dc):
+    if (r-dr, c-dc) in g or (r+dr*len(w), c+dc*len(w)) in g:
+        return -1
+    crosses = 0
+    for i, ch in enumerate(w):
+        y, x = r + dr*i, c + dc*i
+        if (y, x) in g:
+            # only cross a word running the other way
+            if g[y, x][0] != ch or (dr, dc) in g[y, x][1]:
+                return -1
+            crosses += 1
+        elif (y+dc, x+dr) in g or (y-dc, x-dr) in g:
+            return -1
+    ys = [k[0] for k in g] + [r, r + dr*(len(w)-1)]
+    xs = [k[1] for k in g] + [c, c + dc*(len(w)-1)]
+    return crosses if max(ys)-min(ys) < 15 and max(xs)-min(xs) < 15 else -1
+
+def make_cross(items):
+    words = [(norm(w).upper(), clue) for w, clue in items]
+    if not words or any(not 2 <= len(w) <= 15 for w, _ in words) or len({w for w, _ in words}) != len(words):
+        raise ValueError("Words must be different and 2-15 characters.")
+    best = None
+    for attempt in range(300):
+        todo = sorted(words, key=lambda x: -len(x[0]) + random.random() * (attempt % 8))
+        g, placed = {}, []
+        def put(w, clue, r, c, d):
+            for i, ch in enumerate(w):
+                k = (r + d[0]*i, c + d[1]*i)
+                g.setdefault(k, (ch, set()))[1].add(d)
+            placed.append((w, clue, r, c, d))
+        put(*todo.pop(0), 0, 0, (0, 1))
+        stuck = 0
+        while todo and stuck < len(todo):
+            w, clue = todo.pop(0)
+            options = []
+            for (y, x), (ch, ds) in g.items():
+                for i, letter in enumerate(w):
+                    if letter == ch:
+                        for d in ((0,1), (1,0)):
+                            r, c = y - d[0]*i, x - d[1]*i
+                            n = fits(g, w, r, c, *d)
+                            if n > 0:
+                                options.append((n, random.random(), r, c, d))
+            if options:
+                put(w, clue, *max(options)[2:])
+                stuck = 0
+            else:
+                todo.append((w, clue))
+                stuck += 1
+        ys, xs = [k[0] for k in g], [k[1] for k in g]
+        h, wd = max(ys)-min(ys)+1, max(xs)-min(xs)+1
+        score = (len(placed), -(h*wd) - abs(h-wd)*3)
+        if not best or score > best[0]:
+            best = (score, placed, min(ys), min(xs))
+    _, placed, top, left = best
+    missing = {w for w, _ in words} - {p[0] for p in placed}
+    if missing:
+        raise ValueError("Couldn't connect: " + ", ".join(sorted(missing)) + ". Swap them for words sharing letters with the others.")
+    starts = sorted({(r, c) for _, _, r, c, _ in placed})
     cells, clues, answers = {}, [], []
-    for line in filter(str.strip, text.splitlines()):
-        word, r, c, d, clue = [p.strip() for p in line.split(",", 4)]
-        word, r, c, d = norm(word).upper(), int(r), int(c), d.lower()[:1]
-        if d not in ("a", "d") or not word or r < 1 or c < 1:
-            raise ValueError(f"bad line: {line}")
-        for i, ch in enumerate(word):
-            y, x = (r, c + i) if d == "a" else (r + i, c)
-            if y > 15 or x > 15 or cells.setdefault(f"{y},{x}", ch) != ch:
-                raise ValueError(f"{word} clashes or leaves the 15x15 grid")
-        clues.append({"r": r, "c": c, "d": d, "clue": clue, "len": len(word)})
-        answers.append(f"{clue}: {word}")
-    if not clues:
-        raise ValueError("add at least one word")
-    starts = sorted({(k["r"], k["c"]) for k in clues})
-    for k in clues:
-        k["n"] = starts.index((k["r"], k["c"])) + 1
+    for w, clue, r, c, d in placed:
+        for i, ch in enumerate(w):
+            cells[f"{r-top+1+d[0]*i},{c-left+1+d[1]*i}"] = ch
+        clues.append({"r": r-top+1, "c": c-left+1, "d": "a" if d == (0,1) else "d", "clue": clue,
+                      "len": len(w), "n": starts.index((r, c)) + 1})
+        answers.append(f"{clue}: {w}")
     return {"cells": cells, "clues": clues, "answers": answers}
