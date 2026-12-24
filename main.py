@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageDraw, ImageFont
 import builder
-from puzzles import TIERS, match
+from puzzles import TIERS, match, norm
 
 env = os.environ.get
 DB_URL, BASE = env("DATABASE_URL"), env("BASE_URL", "http://localhost:8000").rstrip("/")
@@ -216,7 +216,7 @@ async def leaderboard(req: Request):
     user(req)
     mine = run("SELECT data FROM plays WHERE day=? AND kind='countillion' AND uid=?", (today(), user(req)["id"]))
     total = len(load(today(), "countillion") or [])
-    return {"board": leaders(today()),
+    return {"countillion": leaders(today()), "crossword": fastest("crossword"), "wordsearch": fastest("wordsearch"),
             "unlocked": bool(total and mine and len(json.loads(mine[0][0])["answers"]) == total)}
 
 @app.get("/landmarks.json")
@@ -280,6 +280,9 @@ async def countillion(req: Request, body: dict):
             # a wrong answer costs nothing but time; only the clock running out records a miss
             if not hit and spent < 29.5:
                 return {"wrong": True}
+            # a corrected spelling is shown first, and only dives once the player locks it in
+            if hit and norm(text) not in qs[i]["answers"] and spent < 29.5:
+                return {"suggest": hit[1]}
             s["answers"].append({"q": qs[i]["prompt"], "a": text, "as": hit[1] if hit else None,
                                  "tier": hit[0] if hit else None, "pts": TIERS[hit[0]][1] if hit else 0})
             s["start"], i = None, i + 1
@@ -296,37 +299,59 @@ async def countillion(req: Request, body: dict):
     return {"i": i, "n": len(qs), "prompt": qs[i]["prompt"], "left": max(0, math.ceil(30 - (time.time() - s["start"]))),
             "total": sum(a["pts"] for a in s["answers"])}
 
+def fastest(kind):
+    rows = run("SELECT name,data FROM plays WHERE day=? AND kind=?", (today(), kind))
+    done = [(n, json.loads(d).get("time")) for n, d in rows]
+    return sorted([x for x in done if x[1] is not None], key=lambda x: x[1])[:10]
+
+def finish(kind, u, s):
+    s["time"] = round(time.time() - s["start"], 1)
+    asyncio.create_task(grant(today(), kind, u["id"]))
+
+def timing(kind, s):
+    if s.get("time") is None:
+        return {"elapsed": time.time() - s["start"]}
+    return {"time": s["time"], "board": fastest(kind)}
+
 @app.post("/api/wordsearch")
 async def wordsearch(req: Request, body: dict):
     u, d = user(req), need("wordsearch")
-    found = state("wordsearch", u, {})
-    path = body.get("path")
-    if isinstance(path, list) and 0 < len(path) <= 15:
-        n = len(d["grid"])
-        if all(isinstance(p, int) and 0 <= p < n * n for p in path):
-            steps = {(b // n - a // n, b % n - a % n) for a, b in zip(path, path[1:])}
-            word = "".join(d["grid"][p // n][p % n] for p in path)
-            hit = next((w for w in d["words"] if w in (word, word[::-1])), None)
-            if hit and len(steps) <= 1 and all(max(abs(y), abs(x)) == 1 for y, x in steps):
-                found[hit] = path
-                keep("wordsearch", u, found)
-                if len(found) == len(d["words"]):
-                    asyncio.create_task(grant(today(), "wordsearch", u["id"]))
-    return {**d, "found": found}
+    s = state("wordsearch", u, {})
+    if not s.get("start"):
+        if not body.get("start"):
+            return {"ready": False}
+        s = {"found": {}, "start": time.time()}
+        keep("wordsearch", u, s)
+    path, n = body.get("path"), len(d["grid"])
+    if s.get("time") is None and isinstance(path, list) and 0 < len(path) <= 15 \
+            and all(isinstance(p, int) and 0 <= p < n * n for p in path):
+        steps = {(b // n - a // n, b % n - a % n) for a, b in zip(path, path[1:])}
+        word = "".join(d["grid"][p // n][p % n] for p in path)
+        hit = next((w for w in d["words"] if w in (word, word[::-1])), None)
+        if hit and len(steps) <= 1 and all(max(abs(y), abs(x)) == 1 for y, x in steps):
+            s["found"][hit] = path
+            if len(s["found"]) == len(d["words"]):
+                finish("wordsearch", u, s)
+            keep("wordsearch", u, s)
+    return {**d, "found": s["found"], **timing("wordsearch", s)}
 
 @app.post("/api/crossword")
 async def crossword(req: Request, body: dict):
     u, d = user(req), need("crossword")
-    s = state("crossword", u, {"got": {}, "done": False})
+    s = state("crossword", u, {})
+    if not s.get("start"):
+        if not body.get("start"):
+            return {"ready": False}
+        s = {"got": {}, "start": time.time()}
+        keep("crossword", u, s)
     out = {"cells": list(d["cells"]), "clues": d["clues"]}
-    if isinstance(body.get("cells"), dict) and not s["done"]:
+    if isinstance(body.get("cells"), dict) and s.get("time") is None:
         s["got"] = {k: str(body["cells"].get(k, ""))[:1].upper() for k in d["cells"]}
         out["wrong"] = [k for k, v in d["cells"].items() if s["got"][k] != v]
-        s["done"] = not out["wrong"]
+        if not out["wrong"]:
+            finish("crossword", u, s)
         keep("crossword", u, s)
-        if s["done"]:
-            asyncio.create_task(grant(today(), "crossword", u["id"]))
-    return {**out, **s}
+    return {**out, "got": s["got"], **timing("crossword", s)}
 
 if __name__ == "__main__":
     import uvicorn
