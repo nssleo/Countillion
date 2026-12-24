@@ -169,6 +169,7 @@ async def lifespan(app):
         await client.close()
 
 app = FastAPI(lifespan=lifespan)
+app.mount("/rarities", StaticFiles(directory="static/rarities"))
 app.mount("/avatars", StaticFiles(directory="static/avatars"))
 
 @app.api_route("/", methods=["GET", "HEAD"])
@@ -213,7 +214,10 @@ async def me(req: Request):
 @app.get("/api/leaderboard")
 async def leaderboard(req: Request):
     user(req)
-    return {"board": leaders(today())}
+    mine = run("SELECT data FROM plays WHERE day=? AND kind='countillion' AND uid=?", (today(), user(req)["id"]))
+    total = len(load(today(), "countillion") or [])
+    return {"board": leaders(today()),
+            "unlocked": bool(total and mine and len(json.loads(mine[0][0])["answers"]) == total)}
 
 @app.get("/landmarks.json")
 def landmarks():
@@ -235,7 +239,16 @@ async def player(req: Request, uid: str):
     name, got = answers(uid)
     if len(got) < total:
         raise HTTPException(404, "No finished result for that player.")
-    return {"name": name, "answers": got}
+    return {"name": name, "answers": with_pct(got)}
+
+def with_pct(answers):
+    """Adds the share of today's players who gave the same counted answer to each question."""
+    rows = run("SELECT data FROM plays WHERE day=? AND kind='countillion'", (today(),))
+    everyone = [json.loads(r[0])["answers"] for r in rows]
+    for i, a in enumerate(answers):
+        got = [p[i] for p in everyone if len(p) > i]
+        a["pct"] = round(100 * sum(x["as"] == a["as"] for x in got) / len(got)) if a["as"] and got else None
+    return answers
 
 # ---------- games ----------
 def state(kind, u, default):
@@ -274,12 +287,12 @@ async def countillion(req: Request, body: dict):
             if i == len(qs):
                 asyncio.create_task(grant(today(), "countillion", u["id"]))
     if i == len(qs):
-        return {"done": True, "total": sum(a["pts"] for a in s["answers"]), "last": s["answers"][-1], "answers": s["answers"], "board": leaders(today())}
+        return {"done": True, "total": sum(a["pts"] for a in s["answers"]), "answers": with_pct(s["answers"]), "last": s["answers"][-1], "board": leaders(today())}
     if body.get("start") and not s["start"]:
         s["start"] = time.time()
         keep("countillion", u, s)
     if not s["start"]:
-        return {"i": i, "n": len(qs), "last": s["answers"][-1] if i else None, "total": sum(a["pts"] for a in s["answers"])}
+        return {"i": i, "n": len(qs), "last": with_pct(s["answers"])[-1] if i else None, "total": sum(a["pts"] for a in s["answers"])}
     return {"i": i, "n": len(qs), "prompt": qs[i]["prompt"], "left": max(0, math.ceil(30 - (time.time() - s["start"]))),
             "total": sum(a["pts"] for a in s["answers"])}
 

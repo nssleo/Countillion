@@ -1,6 +1,6 @@
 import random, re
 
-TIERS = [("drop", 10), ("run", 30), ("classic", 50), ("speedrun", 80), ("10k", 100)]
+TIERS = [("drop", 10), ("run", 30), ("classic run", 50), ("speedrun", 80), ("10k pace", 100)]
 
 def norm(s):
     s = re.sub(r"(?<=\d),(?=\d{3})", "", str(s).lower())

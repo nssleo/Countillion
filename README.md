@@ -30,3 +30,6 @@ Finisher roles are removed, yesterday's leaderboard is posted, today's answers a
 Edit static/landmarks.json (points, title, holder, count, avatar). Keep the commas and quotes.
 Put square PNG images in static/avatars using the file names in that file, e.g. bp.png.
 Without an image, a letter circle is shown.
+
+## Rarity icons
+Put square transparent PNGs in static/rarities: drop.png, run.png, classic-run.png, speedrun.png, 10k-pace.png.
