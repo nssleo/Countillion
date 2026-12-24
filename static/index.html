@@ -112,6 +112,9 @@ h1 span{background:none}
 .digit{width:110px;height:170px;filter:drop-shadow(0 0 10px #fff) drop-shadow(0 0 28px #fff8)}
 .digit svg{width:100%;height:100%;fill:none;stroke:#fff;stroke-width:4;stroke-linejoin:miter}
 .note.bad{color:#ff3b3b;font-size:1.3rem}
+.sheet{width:min(94vw,40rem);max-height:85vh;background:#0b0b0b;color:#fff;border:2px solid #fff;border-radius:18px;padding:1.2rem}
+.sheet::backdrop{background:#000c}.sheet .tabs button{font-size:.9rem;padding:.4rem .7rem}.sheet .tabs svg,.sheet .tabs .ric{width:1.1em;height:1.1em;vertical-align:middle;margin-right:.3em}
+.sheet .tabs .go svg path{fill:#000}.sheet>button{width:100%;margin-top:1rem}
 </style>
 <div class="nums" id="nums" aria-hidden="true"></div>
 <h1 id="logo" aria-label="Countillion"></h1>
@@ -122,14 +125,21 @@ for(const c of 'COUNTILLION'){const s=document.createElement('span');s.textConte
 const el=(t,text='',p=m,cls='')=>{const e=document.createElement(t);e.textContent=text;e.className=cls;p.append(e);return e};
 const api=async(k,body)=>{const r=await fetch('/api/'+k,body&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Object.assign(Error(j.detail),{code:r.status});return j};
 const tiers=[['○','Drop'],['◐','Run'],['●','Classic run'],['◆','Speedrun'],['★','10k pace']];
-const rank=(s,n)=>{const v=s/n*7;return v>=350?'Absolute demon':v>=300?'Run ping spammer':v>=200?'Counter':v>=100?'Lurker':'Newbie'};
+let points=[10,30,50,80,100],ranks=[[0,'Newbie']];
+const rank=(s,n)=>ranks.filter(r=>s/n*7>=r[0]).pop()[1];
 ['1','π','5','e','3','φ','+','−','7','∞','×','÷','∑','9','√','42'].forEach((t,i)=>{const s=document.createElement('span');s.textContent=t;s.style.cssText=`left:${i%4*26+(i*7)%9}%;top:${Math.floor(i/4)*25+(i*11)%10}%;animation-delay:-${i}s`;$('nums').append(s)});
 const icons=[['#ffffff','M12 2C8 9 5 12 5 15a7 7 0 0014 0c0-3-3-6-7-13z'],['#ffffff','M3 5l8 7-8 7zM12 5l9 7-9 7z'],['#ffffff','M3 8l9-6 9 6zM5 10h3v9H5zM10.500 10h3v9h-3zM16 10h3v9h-3zM3 20h18v2H3z'],['#ffffff','M14 1L4 14h7l-1 9 10-13h-7z'],['#ffffff','M3 19L2 6l6 5 4-8 4 8 6-5-1 13zM3 21h18v2H3z']];
 const icon=(t,p)=>{const[c,d]=t===null?['#999999','M5 3l7 7 7-7 2 2-7 7 7 7-2 2-7-7-7 7-2-2 7-7-7-7z']:icons[t];p.insertAdjacentHTML('afterbegin',`<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="${c}" d="${d}"/></svg>`);
  if(t!==null){const svg=p.firstChild,img=new Image();img.alt='';img.className='ric';img.onload=()=>svg.replaceWith(img);img.src=`/rarities/${['drop','run','classic-run','speedrun','10k-pace'][t]}.png`}};
 const chose=a=>a.pct==null?'':`${a.pct}% of players chose this`;
-function answers(list){list.forEach(a=>{const row=el('div','',m,'row'),l=el('div','',row);el('div',a.q,l);el('b',a.a||'No answer',l);if(a.as&&a.as.toLowerCase()!==a.a.toLowerCase())el('div','Counted as '+a.as,l);if(a.pct!=null)el('div',chose(a),l);
+function answers(list){el('p','Tap a question to see all its answers.');list.forEach((a,n)=>{const row=el('button','',m,'row');row.onclick=()=>reveal(n,a.tier??0),l=el('div','',row);el('div',a.q,l);el('b',a.a||'No answer',l);if(a.as&&a.as.toLowerCase()!==a.a.toLowerCase())el('div','Counted as '+a.as,l);if(a.pct!=null)el('div',chose(a),l);
  const r=el('b',`${a.tier===null?'Miss':tiers[a.tier][1]} +${a.pts}`,row);icon(a.tier,r)})}
+async function reveal(n,start){let d;try{d=await api('answers/'+n)}catch(e){return alert(e.message)}
+ const box=el('dialog','',document.body,'sheet');box.onclose=()=>box.remove();el('h2',d.prompt,box);const tabs=el('div','',box,'tabs'),list=el('div','',box);
+ const show=t=>{list.textContent='';[...tabs.children].forEach((b,i)=>b.className=i===t?'go':'');
+  if(!d.tiers[t].length)el('p','No answers at this rarity.',list);d.tiers[t].forEach(a=>{const row=el('div','',list,'row');el('span',a.word,row);el('b',a.pct+'% chose it',row)})};
+ d.tiers.forEach((words,t)=>{const b=el('button',`${tiers[t][1]} (${words.length})`,tabs);icon(t,b);b.onclick=()=>show(t)});
+ el('button','Close',box).onclick=()=>box.close();show(start);box.showModal()}
 async function profile(uid){clearInterval(timer);const id=++view;m.textContent='';m.className='panel';$('nav').hidden=false;try{const d=await api('player/'+uid);if(id!==view)return;el('h2',d.name);el('div',d.answers.reduce((t,a)=>t+a.pts,0),m,'big');answers(d.answers)}catch(e){fail(e)}}
 let marks=[];fetch('/landmarks.json').then(r=>r.json()).then(j=>marks=j).catch(()=>{});
 let scene=null;
@@ -156,7 +166,7 @@ const STROKES=['M22 14L40 26V70L26 84L10 72V28Z','M12 30L32 12V82M20 74L32 86L46
 'M42 16L30 12L12 36V70L26 84L44 70V54L30 44L13 56','M8 24L18 14L32 22L46 12L22 60V84M12 50H36','M26 12L42 24V34L12 62V74L26 86L42 74V62L12 34V24Z',
 'M42 40L26 52L10 40V26L24 12L42 26V60L22 86L10 80'];
 const gothic=n=>`<svg viewBox="-4 -4 70 108" aria-hidden="true">${[...Array(12)].map((_,k)=>`<path d="${STROKES[n]}" transform="translate(${k*.8} ${-k*.55})"/>`).join('')}</svg>`;
-function lines(from){scene.world.querySelectorAll('.line').forEach(x=>x.remove());[10,30,50,80,100].forEach((p,i)=>{const l=el('div','',scene.world,'line');l.style.top=(from+p)*scene.K+'px';const t=el('span',`${tiers[i][1]} +${p}`,l);icon(i,t)})}
+function lines(from){scene.world.querySelectorAll('.line').forEach(x=>x.remove());points.forEach((p,i)=>{const l=el('div','',scene.world,'line');l.style.top=(from+p)*scene.K+'px';const t=el('span',`${tiers[i][1]} +${p}`,l);icon(i,t)})}
 function dive(a,total,done){const s=scene,from=total-a.pts,ms=matchMedia('(prefers-reduced-motion:reduce)').matches?0:1400+a.pts*20;
  s.top.textContent='';s.dock.textContent='';el('h2',a.as||a.a||'Time’s up',s.top);s.root.classList.toggle('diving',a.pts>0);let start;
  const step=now=>{if(scene!==s)return;start??=now;const x=ms?Math.min(1,(now-start)/ms):1,e=x<.5?4*x**3:1-(-2*x+2)**3/2;camera(from+a.pts*e);
@@ -167,8 +177,8 @@ function dive(a,total,done){const s=scene,from=total-a.pts,ms=matchMedia('(prefe
 function results(d){const score=d.answers.reduce((t,a)=>t+a.pts,0),r=rank(score,d.answers.length);
  el('h2',r);const big=el('div',score,m,'big');
  if(!matchMedia('(prefers-reduced-motion:reduce)').matches){let n=0;const go=()=>{n=Math.min(score,n+Math.ceil(score/40));big.textContent=n;if(n<score)requestAnimationFrame(go)};go()}
- el('p',`points out of ${d.answers.length*100}`);
- const share=el('button','Share result',m,'go');share.onclick=async()=>{const text=`Countillion ${day}\n${score}/${d.answers.length*100}, ${r}\n${d.answers.map(a=>a.tier===null?'✕':tiers[a.tier][0]).join('')}\n${location.origin}`;
+ el('p',`points out of ${d.answers.length*Math.max(...points)}`);
+ const share=el('button','Share result',m,'go');share.onclick=async()=>{const text=`Countillion ${day}\n${score}/${d.answers.length*Math.max(...points)}, ${r}\n${d.answers.map(a=>a.tier===null?'✕':tiers[a.tier][0]).join('')}\n${location.origin}`;
   try{if(navigator.share)await navigator.share({text});else{await navigator.clipboard.writeText(text);share.textContent='Copied'}}catch{}};
  for(const[k,t]of[['crossword','Try playing today’s crossword!'],['wordsearch','Can you find every word in today’s word search?']])el('button',t,m,'card').onclick=()=>open_(k);
  el('h2','Your answers');answers(d.answers);board(d.board,true)}
@@ -240,5 +250,5 @@ function ended(title,d){clearInterval(timer);m.textContent='';scrollTo(0,0);el('
  el('h2','Today’s fastest');times(d.board)}
 function fail(e){closeScene();m.textContent='';el('p',e.message);if(e.code===401)el('a','Log in with Discord',m,'btn').href='/login'}
 function open_(k){closeScene();clearInterval(timer);const id=++view;m.textContent='';m.className=k==='countillion'?'':'panel';scrollTo(0,0);$('nav').hidden=false;games[k](id).catch(fail)}
-api('me').then(u=>{day=u.day;el('button','← Menu',$('nav')).onclick=menu;menu()}).catch(fail);
+api('me').then(u=>{day=u.day;points=u.points;ranks=u.ranks;el('button','← Menu',$('nav')).onclick=menu;menu()}).catch(fail);
 </script></html>
