@@ -33,3 +33,6 @@ Without an image, a letter circle is shown.
 
 ## Rarity icons
 Put square transparent PNGs in static/rarities: drop.png, run.png, classic-run.png, speedrun.png, 10k-pace.png.
+
+## Points and ranks
+Run /scoring in Discord. Rank scores are for a 7-question game and scale to other lengths.

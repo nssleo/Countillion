@@ -55,6 +55,14 @@ def leaders(day):
     return sorted([(n, sum(a["pts"] for a in d["answers"]), u) for n, d, u in done if len(d["answers"]) == len(load(day, "countillion") or [])],
                   key=lambda x: -x[1])[:10]
 
+run("CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, data TEXT)")
+DEFAULT_SCORING = {"points": [t[1] for t in TIERS], "ranks": [[0, "Newbie"], [100, "Lurker"], [200, "Counter"],
+                   [300, "Run ping spammer"], [350, "Absolute demon"]]}
+
+def scoring():
+    r = run("SELECT data FROM settings WHERE key='scoring'")
+    return json.loads(r[0][0]) if r else DEFAULT_SCORING
+
 # ---------- bot ----------
 client = discord.Client(intents=discord.Intents.default())
 tree = app_commands.CommandTree(client)
@@ -79,10 +87,10 @@ def answer_text(kind, d):
         return "\n".join(d["answers"])
     if kind == "wordsearch":
         return ", ".join(d["words"])
-    lines = []
+    lines, points = [], scoring()["points"]
     for q in d:
         lines.append(f"**{q['prompt']}**")
-        for t, (name, pts) in enumerate(TIERS):
+        for t, ((name, _), pts) in enumerate(zip(TIERS, points)):
             words = [w for i, w in q["answers"].values() if i == t]
             if words:
                 lines.append(f"{name} ({pts}): {', '.join(words)}")
@@ -144,6 +152,36 @@ async def allowed(i):
     return ok
 
 builder.setup(tree, run, allowed, today)
+
+class Scoring(discord.ui.Modal, title="Points and ranks"):
+    def __init__(self):
+        super().__init__()
+        s = scoring()
+        self.points = discord.ui.TextInput(label="Drop, run, classic run, speedrun, 10k pace",
+                                           default=", ".join(map(str, s["points"])))
+        self.ranks = discord.ui.TextInput(label="Ranks: score then name (for 7 questions)", style=discord.TextStyle.paragraph,
+                                          default="\n".join(f"{n} {name}" for n, name in s["ranks"]))
+        self.add_item(self.points)
+        self.add_item(self.ranks)
+
+    async def on_submit(self, i):
+        try:
+            points = [int(x) for x in self.points.value.split(",")]
+            ranks = sorted([int(a), b.strip()] for a, b in (l.split(None, 1) for l in self.ranks.value.splitlines() if l.strip()))
+            if len(points) != 5 or min(points) < 0 or max(points) > 1000 or not ranks or ranks[0][0] != 0:
+                raise ValueError
+        except ValueError:
+            return await i.response.send_message(
+                "Not saved. Use five numbers from 0 to 1000, and one rank per line starting at 0.\n"
+                f"```{self.points.value}\n{self.ranks.value}```"[:1900], ephemeral=True)
+        run("INSERT INTO settings VALUES('scoring',?) ON CONFLICT(key) DO UPDATE SET data=excluded.data",
+            (json.dumps({"points": points, "ranks": ranks}),))
+        await i.response.send_message("Saved. New answers use these points.", ephemeral=True)
+
+@tree.command(name="scoring", description="Change rarity points and final ranks")
+async def set_scoring(i: discord.Interaction):
+    if await allowed(i):
+        await i.response.send_modal(Scoring())
 
 @client.event
 async def on_ready():
@@ -209,7 +247,7 @@ async def callback(req: Request, code: str = "", state: str = ""):
 
 @app.get("/api/me")
 async def me(req: Request):
-    return {**user(req), "day": today()}
+    return {**user(req), "day": today(), **scoring()}
 
 @app.get("/api/leaderboard")
 async def leaderboard(req: Request):
@@ -250,6 +288,21 @@ def with_pct(answers):
         a["pct"] = round(100 * sum(x["as"] == a["as"] for x in got) / len(got)) if a["as"] and got else None
     return answers
 
+@app.get("/api/answers/{i}")
+async def question_answers(req: Request, i: int):
+    u, qs = user(req), load(today(), "countillion") or []
+    rows = run("SELECT uid,data FROM plays WHERE day=? AND kind='countillion'", (today(),))
+    plays = {uid: json.loads(d)["answers"] for uid, d in rows}
+    if not qs or len(plays.get(u["id"], [])) < len(qs):
+        raise HTTPException(403, "Finish today's Countillion to see the answers.")
+    if not 0 <= i < len(qs):
+        raise HTTPException(404, "No such question.")
+    got = [p[i]["as"] for p in plays.values() if len(p) > i]
+    tiers = [[] for _ in TIERS]
+    for tier, word in qs[i]["answers"].values():
+        tiers[tier].append({"word": word, "pct": round(100 * got.count(word) / len(got))})
+    return {"prompt": qs[i]["prompt"], "tiers": tiers}
+
 # ---------- games ----------
 def state(kind, u, default):
     r = run("SELECT data FROM plays WHERE day=? AND kind=? AND uid=?", (today(), kind, u["id"]))
@@ -284,7 +337,7 @@ async def countillion(req: Request, body: dict):
             if respell(text, qs[i]["answers"]) and spent < 29.5:
                 return {"suggest": hit[1]}
             s["answers"].append({"q": qs[i]["prompt"], "a": text, "as": hit[1] if hit else None,
-                                 "tier": hit[0] if hit else None, "pts": TIERS[hit[0]][1] if hit else 0})
+                                 "tier": hit[0] if hit else None, "pts": scoring()["points"][hit[0]] if hit else 0})
             s["start"], i = None, i + 1
             keep("countillion", u, s)
             if i == len(qs):
