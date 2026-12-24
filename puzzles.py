@@ -2,10 +2,56 @@ import random, re
 
 TIERS = [("drop", 10), ("run", 30), ("classic run", 50), ("speedrun", 80), ("10k pace", 100)]
 
-def norm(s):
+def basic(s):
     s = re.sub(r"(?<=\d),(?=\d{3})", "", str(s).lower())
     s = re.sub(r"(\d+(?:\.\d+)?)([km])\b", lambda m: str(round(float(m[1]) * (1000 if m[2] == "k" else 10**6))), s)
     return re.sub(r"[^a-z0-9]", "", s)
+
+UNITS = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+TENS = dict(zip("twenty thirty forty fifty sixty seventy eighty ninety".split(), range(20, 100, 10)))
+SCALES = {"thousand": 1000, "million": 10**6, "billion": 10**9}
+
+def digits(s):
+    """Turns number words into digits: 'twenty one thousand' becomes '21000'."""
+    out, total, cur = [], 0, None
+    words = re.findall(r"\d+(?:\.\d+)?[a-z]*|[a-z]+|[^a-z\d\s-]+", str(s).lower())
+    def flush():
+        nonlocal total, cur
+        if cur is not None:
+            out.append(str(total + cur))
+        total, cur = 0, None
+    for i, w in enumerate(words):
+        nxt = words[i+1] if i + 1 < len(words) else ""
+        if w in UNITS or w in TENS:
+            n = TENS.get(w) or UNITS.index(w)
+            c = cur or 0
+            if cur is not None and not (c % 100 == 0 and c + total > 0 or n < 10 and c % 10 == 0 and c % 100 >= 20):
+                flush()
+            cur = (cur or 0) + n
+        elif w == "hundred" and (cur is not None or total == 0):
+            cur = (cur or 1) * 100
+        elif w in SCALES:
+            total, cur = total + (cur or 1) * SCALES[w], 0
+        elif w == "a" and (nxt == "hundred" or nxt in SCALES):
+            continue
+        elif w == "and" and cur is not None and (nxt in UNITS or nxt in TENS):
+            continue
+        else:
+            flush()
+            out.append(w)
+    flush()
+    return " ".join(out)
+
+def norm(s):
+    return basic(digits(basic_commas(s)))
+
+def basic_commas(s):
+    return re.sub(r"(?<=\d),(?=\d{3})", "", str(s))
+
+def respell(text, table):
+    """True when the typed answer should be shown corrected before it counts."""
+    hit = match(text, table)
+    return bool(hit) and basic(text) != basic(hit[1])
 
 def distance(a, b):
     """Edit distance where swapping two neighbouring letters counts as one."""
@@ -42,7 +88,7 @@ def build_countillion(items):
     return out
 
 def make_search(items):
-    words = sorted({norm(w).upper() for w in items} - {""}, key=len, reverse=True)
+    words = sorted({basic(w).upper() for w in items} - {""}, key=len, reverse=True)
     if not words or len(words[0]) > 15:
         raise ValueError("Add words of up to 15 characters.")
     start = min(15, max(12, len(words[0]) + 3))
@@ -86,7 +132,7 @@ def fits(g, w, r, c, dr, dc):
     return crosses if max(ys)-min(ys) < 15 and max(xs)-min(xs) < 15 else -1
 
 def make_cross(items):
-    words = [(norm(w).upper(), clue) for w, clue in items]
+    words = [(basic(w).upper(), clue) for w, clue in items]
     if not words or any(not 2 <= len(w) <= 15 for w, _ in words) or len({w for w, _ in words}) != len(words):
         raise ValueError("Words must be different and 2-15 characters.")
     best = None

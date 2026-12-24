@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageDraw, ImageFont
 import builder
-from puzzles import TIERS, match, norm
+from puzzles import TIERS, match, respell
 
 env = os.environ.get
 DB_URL, BASE = env("DATABASE_URL"), env("BASE_URL", "http://localhost:8000").rstrip("/")
@@ -281,7 +281,7 @@ async def countillion(req: Request, body: dict):
             if not hit and spent < 29.5:
                 return {"wrong": True}
             # a corrected spelling is shown first, and only dives once the player locks it in
-            if hit and norm(text) not in qs[i]["answers"] and spent < 29.5:
+            if respell(text, qs[i]["answers"]) and spent < 29.5:
                 return {"suggest": hit[1]}
             s["answers"].append({"q": qs[i]["prompt"], "a": text, "as": hit[1] if hit else None,
                                  "tier": hit[0] if hit else None, "pts": TIERS[hit[0]][1] if hit else 0})
