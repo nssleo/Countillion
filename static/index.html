@@ -90,7 +90,7 @@ button.row{width:100%;background:none;border-width:0 0 1px;border-radius:0;text-
 body{background:linear-gradient(#262626,#000 80%) fixed}
 .scene{background:#000}.scene::before{background:linear-gradient(#2b2b2b,#000)}
 .surface{background:none;color:#fff;border-bottom:3px solid #fff;padding-bottom:1rem}
-.deepnum{position:absolute;font-family:'UnifrakturMaguntia',serif;color:#fff;opacity:.13}
+.deepnum{position:absolute;font-family:'Big Shoulders Display',sans-serif;color:#fff;opacity:.13}
 .scene .mark{border:0}
 .hud{top:3.6rem;background:none;text-shadow:0 0 6px #000,0 0 18px #000}.hud h2{font-size:clamp(2rem,6vw,3.6rem);line-height:1.05}
 .dock input{background:#000c;color:#fff;border:0;border-bottom:3px solid #fff;border-radius:0;font-size:1.8rem;outline:0}
@@ -99,9 +99,16 @@ body{background:linear-gradient(#262626,#000 80%) fixed}
 .digit{font:400 10rem/1 'UnifrakturMaguntia',serif;-webkit-text-stroke:0;text-shadow:0 0 18px #fff,0 0 50px #fff8}
 .pop{flex-direction:column;align-items:center;gap:.2rem}.pop b{display:flex;gap:.5rem;align-items:center}.pop b svg,.pop b .ric{order:0}
 .ric{width:1.6em;height:1.6em;object-fit:contain;vertical-align:middle;margin-right:.4em}
-h1 span{background:none;font-family:'UnifrakturMaguntia',serif}
+h1 span{background:none}
 .menu button,.panel,button.card,#nav button{background:#000a;border-color:#fff5}
-.menu button b{font-family:'UnifrakturMaguntia',serif}
+.diver{top:43%}.line svg,.line .ric{width:1.2em;height:1.2em;vertical-align:middle;margin-right:.4em}
+.line{position:absolute;left:27%;right:27%;border-top:3px dashed #fff9}.line span{position:absolute;left:50%;translate:-50% -100%;white-space:nowrap;font-weight:bold;text-shadow:0 0 6px #000;padding-bottom:2px}
+.cross{justify-content:center;width:max-content;max-width:100%;margin-inline:auto;box-sizing:border-box}
+.cross>*{aspect-ratio:auto;min-width:0;min-height:0}
+.cross input,.cross button{width:100%;height:100%;padding:0;margin:0;font-size:inherit;font-weight:bold;line-height:1;text-align:center;border-radius:0}
+.cross button{background:#fff;color:#000;border:1px solid #000}
+.cross .right{background:#35c46a;color:#000}.cross .wrong{background:#e5484d;color:#fff}.cross .pick{background:#bbb}
+.watch{font:700 2rem 'Big Shoulders Display',sans-serif;text-align:center}.tabs{display:flex;gap:.5rem;flex-wrap:wrap;justify-content:center}
 </style>
 <div class="nums" id="nums" aria-hidden="true"></div>
 <h1 id="logo" aria-label="Countillion"></h1>
@@ -124,7 +131,7 @@ async function profile(uid){clearInterval(timer);const id=++view;m.textContent='
 let marks=[];fetch('/landmarks.json').then(r=>r.json()).then(j=>marks=j).catch(()=>{});
 let scene=null;
 function closeScene(){if(!scene)return;clearInterval(scene.spin);cancelAnimationFrame(scene.raf);scene.root.remove();scene=null;document.body.style.overflow=''}
-function openScene(depth){closeScene();const K=5,root=el('div','',document.body,'scene'),world=el('div','',root,'world');
+function openScene(depth){closeScene();const K=Math.min(3.6,innerHeight*.38/105),root=el('div','',document.body,'scene'),world=el('div','',root,'world');
  el('div','SURFACE',world,'surface');
  const glyphs=['1','7','π','3','e','9','φ','+','5','∞','42','−','8','∑','67','×','√','0'];
  for(let i=0;i<160;i++){const s=el('span',glyphs[i*7%18],world,'deepnum');s.style.cssText=`top:${40+i*31}px;left:${(i*43+i%7*5)%94}%;font-size:${2+i*5%6}rem;rotate:${i*17%40-20}deg`}
@@ -136,10 +143,11 @@ function openScene(depth){closeScene();const K=5,root=el('div','',document.body,
  const diver=el('div','',root,'diver'),body=el('div','',diver,'body');el('div','',body,'ring');el('div','',body,'ring two');const num=el('span','1',body,'digit');let n=1;
  const top=el('div','',root,'hud'),gauge=el('div','',root,'gauge'),dock=el('div','',root,'dock');
  const quit=el('button','← Menu',root,'quit');quit.onclick=menu;
- const spin=setInterval(()=>{n=(n+1)%10;num.textContent=n;num.animate([{transform:'rotateY(90deg) scale(.6)',filter:'blur(4px)'},{transform:'none',filter:'none'}],{duration:260,easing:'cubic-bezier(.2,1.6,.4,1)'})},500);
+ const spin=setInterval(()=>{n=(n+1)%10;num.textContent=n;num.animate([{transform:'rotateY(90deg) scale(.6)',filter:'blur(4px)'},{transform:'none',filter:'none'}],{duration:140,easing:'cubic-bezier(.2,1.6,.4,1)'})},180);
  document.body.style.overflow='hidden';
  scene={root,world,top,dock,gauge,spin,depth,raf:0,K};camera(depth);return scene}
-function camera(v){scene.depth=v;scene.world.style.transform=`translateY(${innerHeight*.48-v*scene.K}px)`;scene.gauge.textContent=Math.round(v)+' m';scene.root.style.setProperty('--deep',Math.min(1,v/500))}
+function camera(v){scene.depth=v;scene.world.style.transform=`translateY(${innerHeight*.43-v*scene.K}px)`;scene.gauge.textContent=Math.round(v)+' m';scene.root.style.setProperty('--deep',Math.min(1,v/500))}
+function lines(from){scene.world.querySelectorAll('.line').forEach(x=>x.remove());[10,30,50,80,100].forEach((p,i)=>{const l=el('div','',scene.world,'line');l.style.top=(from+p)*scene.K+'px';const t=el('span',`${tiers[i][1]} +${p}`,l);icon(i,t)})}
 function dive(a,total,done){const s=scene,from=total-a.pts,ms=matchMedia('(prefers-reduced-motion:reduce)').matches?0:1400+a.pts*20;
  s.top.textContent='';s.dock.textContent='';el('h2',a.as||a.a||'Time’s up',s.top);s.root.classList.toggle('diving',a.pts>0);let start;
  const step=now=>{if(scene!==s)return;start??=now;const x=ms?Math.min(1,(now-start)/ms):1,e=x<.5?4*x**3:1-(-2*x+2)**3/2;camera(from+a.pts*e);
@@ -160,39 +168,67 @@ function menu(){closeScene();clearInterval(timer);++view;m.textContent='';m.clas
  el('button','Leaderboard',box,'lb').onclick=()=>open_('leaderboard')}
 function board(rows,unlocked){el('h2','Today’s leaderboard');if(!rows.length)el('p','Nobody has finished yet. Be the first.');rows.forEach(([name,p,uid],i)=>{const row=el('button','',m,'row');el('span',`${i+1}. ${name}`,row);el('b',p,row);row.onclick=unlocked?()=>profile(uid):()=>alert('Finish today’s Countillion to see other players’ answers.')})}
 const games={
-async leaderboard(id){const d=await api('leaderboard');if(id===view)board(d.board,d.unlocked)},
+async leaderboard(id){const d=await api('leaderboard');if(id!==view)return;
+ const show=k=>{m.textContent='';const tabs=el('div','',m,'tabs');[['countillion','Countillion'],['crossword','Crossword'],['wordsearch','Word search']].forEach(([v,t])=>el('button',t,tabs,v===k?'go':'').onclick=()=>show(v));
+  k==='countillion'?board(d[k],d.unlocked):(el('h2','Today’s fastest'),times(d[k]))};show('countillion')},
 async countillion(id){const alive=()=>id===view;
  const finish=d=>{closeScene();m.textContent='';m.className='panel';results(d)};
  const load=async body=>{const d=await api('countillion',body);if(!alive())return;if(d.done)return finish(d);if(!scene)openScene(d.total||(d.last?d.total:0)||0);ask(d)};
- const ask=d=>{clearInterval(timer);const{top,dock}=scene;top.textContent='';dock.textContent='';camera(d.total||0);
+ const ask=d=>{clearInterval(timer);const{top,dock}=scene;top.textContent='';dock.textContent='';camera(d.total||0);lines(d.total||0);
   if(!d.prompt){el('h2',`Question ${d.i+1} of ${d.n}`,top);el('p','30 seconds. Rarer answers sink deeper.',top);el('button',d.i?'Next question':'Start the dive',dock,'go').onclick=()=>load({start:true}).catch(fail);return}
   el('small',`Question ${d.i+1} of ${d.n}`,top);el('h2',d.prompt,top);const clock=el('div',d.left,top,'clock');
-  const note=el('p','',dock,'note'),f=el('form','',dock),inp=el('input','',f);inp.autocomplete='off';inp.placeholder='Type your answer';inp.setAttribute('aria-label','Your answer');el('button','Dive',f,'go');
+  const note=el('p','',dock,'note'),f=el('form','',dock),inp=el('input','',f);inp.autocomplete='off';inp.placeholder='Type your answer';inp.setAttribute('aria-label','Your answer');el('button','Lock in',f,'go');inp.oninput=()=>note.textContent='';
   let busy=false,over=false;
   const send=async timeout=>{if(over||busy&&!timeout)return;busy=true;if(timeout){over=true;clearInterval(timer)}
    try{const r=await api('countillion',{i:d.i,answer:inp.value});if(!alive()||!scene)return;
     if(r.wrong){busy=false;if(over){over=false;setTimeout(()=>send(true),600);return}
      note.textContent='incorrect answer, try again';f.animate([{translate:'-12px'},{translate:'12px'},{translate:'-8px'},{translate:'0'}],300);inp.select();return}
+    if(r.suggest){busy=false;if(over){over=false;setTimeout(()=>send(true),600);return}
+     inp.value=r.suggest;note.textContent=`Autocorrected to “${r.suggest}”. Lock in again to dive.`;f.animate([{scale:1},{scale:1.04},{scale:1}],350);inp.focus();return}
     over=true;clearInterval(timer);if(!r.last){return ask(r)}
     dive(r.last,r.total,()=>el('button',r.done?'See results':'Next question',scene.dock,'go').onclick=()=>r.done?finish(r):ask(r))}
    catch(e){fail(e)}};
   f.onsubmit=e=>{e.preventDefault();if(inp.value.trim())send(false)};inp.focus();
   const end=Date.now()+d.left*1000;timer=setInterval(()=>{const left=Math.ceil((end-Date.now())/1000);clock.textContent=Math.max(0,left);if(left<=0)send(true)},250)};
  await load({})},
-async wordsearch(id){const d=await api('wordsearch',{});if(id!==view)return;const n=d.grid.length;el('p','Tap the first and last letter of each word.');
- const g=el('div','',m,'grid');g.style.gridTemplateColumns=`repeat(${n},1fr)`;const list=el('p'),b=[];let first=null;
- const paint=f=>{Object.values(f).flat().forEach(i=>b[i].classList.add('on'));const left=d.words.filter(w=>!f[w]);list.textContent=left.join(', ')||'All found! Your role is on its way.'};
- d.grid.flat().forEach((ch,i)=>{const x=el('button',ch,g);b.push(x);x.onclick=async()=>{if(first===null){first=i;x.classList.add('bad');return}
-  const a=first;first=null;b[a].classList.remove('bad');const dr=(i/n|0)-(a/n|0),dc=i%n-a%n,len=Math.max(Math.abs(dr),Math.abs(dc));
-  if(dr&&dc&&Math.abs(dr)!==Math.abs(dc))return;const path=[...Array(len+1).keys()].map(k=>a+k*(Math.sign(dr)*n+Math.sign(dc)));
-  try{paint((await api('wordsearch',{path})).found)}catch(e){list.textContent=e.message}}});paint(d.found)},
-async crossword(id){const d=await api('crossword',{});if(id!==view)return;const max=j=>Math.max(...d.cells.map(k=>+k.split(',')[j]));
- const g=el('div','',m,'grid cross'),inp={},cols=max(1);g.style.gridTemplateColumns=`repeat(${cols},1fr)`;
- for(let r=1;r<=max(0);r++)for(let c=1;c<=cols;c++){const box=el('div','',g),k=r+','+c;if(!d.cells.includes(k))continue;
-  const i=inp[k]=el('input','',box);i.maxLength=1;i.value=d.got[k]||'';i.setAttribute('aria-label',`Row ${r} column ${c}`);const s=d.clues.find(q=>q.r===r&&q.c===c);if(s)el('small',s.n,box)}
- const out=el('p',d.done?'Solved!':'');el('button','Check answers',m,'go').onclick=async()=>{const cells={};for(const k in inp)cells[k]=inp[k].value;
-  try{const r=await api('crossword',{cells});for(const k in inp)inp[k].classList.toggle('bad',(r.wrong||[]).includes(k));out.textContent=r.done?'Solved! Your role is on its way.':r.wrong.length+' squares to fix'}catch(e){out.textContent=e.message}};
- for(const[dir,name]of[['a','Across'],['d','Down']]){el('h3',name);d.clues.filter(q=>q.d===dir).sort((a,b)=>a.n-b.n).forEach(q=>el('p',`${q.n}. ${q.clue} (${q.len})`))}}};
+async wordsearch(id){const d=await begin('wordsearch',id,'Find every hidden word as fast as you can.');if(!d)return;
+ if(d.time!=null)return ended('Word search',d);const n=d.grid.length;el('p','Tap the first and last letter of each word.');stopwatch(d.elapsed);
+ const g=el('div','',m,'grid cross'),list=el('p'),b=[];let first=null;
+ const paint=f=>{Object.values(f).flat().forEach(i=>b[i].classList.add('right'));list.textContent=d.words.filter(w=>!f[w]).join(', ')};
+ d.grid.flat().forEach((ch,i)=>{const x=el('button',ch,g);b.push(x);x.onclick=async()=>{if(first===null){first=i;x.classList.add('pick');return}
+  const s=first;first=null;b[s].classList.remove('pick');const dr=(i/n|0)-(s/n|0),dc=i%n-s%n,len=Math.max(Math.abs(dr),Math.abs(dc));
+  const flash=p=>p.forEach(j=>{b[j].classList.add('wrong');setTimeout(()=>b[j].classList.remove('wrong'),700)});
+  if(dr&&dc&&Math.abs(dr)!==Math.abs(dc))return flash([s,i]);const path=[...Array(len+1).keys()].map(k=>s+k*(Math.sign(dr)*n+Math.sign(dc)));
+  try{const r=await api('wordsearch',{path});if(id!==view)return;paint(r.found);if(!Object.values(r.found).some(p=>p.join()===path.join()))flash(path);
+   if(r.time!=null){clearInterval(timer);setTimeout(()=>id===view&&ended('Word search',r),1200)}}catch(e){list.textContent=e.message}}});
+ fit(g,n,n);paint(d.found)},
+async crossword(id){const d=await begin('crossword',id,'Solve every clue as fast as you can.');if(!d)return;
+ if(d.time!=null)return ended('Crossword',d);stopwatch(d.elapsed);const max=j=>Math.max(...d.cells.map(k=>+k.split(',')[j]));
+ const g=el('div','',m,'grid cross'),inp={},rows=max(0),cols=max(1);let dir='a',last;
+ const step=(k,by)=>{const[r,c]=k.split(',').map(Number);return inp[dir==='a'?r+','+(c+by):(r+by)+','+c]};
+ const has=(k,v)=>{const old=dir;dir=v;const yes=!!(step(k,1)||step(k,-1));dir=old;return yes};
+ for(let r=1;r<=rows;r++)for(let c=1;c<=cols;c++){const box=el('div','',g),k=r+','+c;if(!d.cells.includes(k))continue;
+  const i=inp[k]=el('input','',box);i.value=d.got[k]||'';i.autocomplete='off';i.setAttribute('aria-label',`Row ${r} column ${c}`);const s=d.clues.find(q=>q.r===r&&q.c===c);if(s)el('small',s.n,box)}
+ for(const[k,i]of Object.entries(inp)){
+  i.onfocus=()=>{if(!has(k,dir))dir=dir==='a'?'d':'a';i.select()};
+  i.onpointerdown=()=>{if(document.activeElement===i&&has(k,'a')&&has(k,'d'))dir=dir==='a'?'d':'a'};
+  i.oninput=()=>{i.value=i.value.slice(-1).toUpperCase();i.classList.remove('right','wrong');if(i.value)step(k,1)?.focus()};
+  i.onkeydown=e=>{if(e.key==='Backspace'&&!i.value){e.preventDefault();const p=step(k,-1);if(p){p.value='';p.focus()}}}}
+ fit(g,cols,rows);
+ const out=el('p');el('button','Check answers',m,'go').onclick=async()=>{const cells={};for(const k in inp)cells[k]=inp[k].value;
+  try{const r=await api('crossword',{cells});if(id!==view)return;for(const k in inp){const bad=(r.wrong||[]).includes(k);inp[k].classList.toggle('wrong',bad);inp[k].classList.toggle('right',!bad)}
+   if(r.time!=null){clearInterval(timer);out.textContent='All correct!';setTimeout(()=>id===view&&ended('Crossword',r),1500)}else out.textContent=r.wrong.length+' squares to fix'}catch(e){out.textContent=e.message}};
+ for(const[v,name]of[['a','Across'],['d','Down']]){el('h3',name);d.clues.filter(q=>q.d===v).sort((a,b)=>a.n-b.n).forEach(q=>el('p',`${q.n}. ${q.clue} (${q.len})`).onclick=()=>{dir=v;inp[q.r+','+q.c].focus()})}}};
+const clockText=t=>`${t/60|0}:${(t%60).toFixed(1).padStart(4,'0')}`;
+function stopwatch(elapsed){const t=el('div','',m,'watch'),from=Date.now()-elapsed*1000,tick=()=>t.textContent=clockText((Date.now()-from)/1000);tick();timer=setInterval(tick,100)}
+function fit(g,cols,rows){const size=()=>{const s=Math.floor(Math.min((m.clientWidth-2*parseFloat(getComputedStyle(m).paddingLeft)-10)/cols,(innerHeight-90)/rows,70));
+  g.style.gridTemplateColumns=`repeat(${cols},${s}px)`;g.style.gridAutoRows=s+'px';g.style.fontSize=s*.72+'px'};size();onresize=()=>g.isConnected&&size()}
+async function begin(kind,id,text){let d=await api(kind,{});if(id!==view)return;if(d.ready!==false)return d;
+ el('p',text+' The clock starts when you press Start.');el('button','Start',m,'go').onclick=async()=>{m.textContent='';try{await games[kind](id,await api(kind,{start:true}))}catch(e){fail(e)}}}
+function times(rows){if(!rows.length)el('p','Nobody has finished yet. Be the first.');rows.forEach(([name,t],i)=>{const row=el('div','',m,'row');el('span',`${i+1}. ${name}`,row);el('b',clockText(t),row)})}
+function ended(title,d){clearInterval(timer);m.textContent='';scrollTo(0,0);el('h2',title+' complete!');el('div',clockText(d.time),m,'big');
+ const share=el('button','Share result',m,'go');share.onclick=async()=>{const text=`Countillion ${title} ${day}\nSolved in ${clockText(d.time)}\n${location.origin}`;try{if(navigator.share)await navigator.share({text});else{await navigator.clipboard.writeText(text);share.textContent='Copied'}}catch{}};
+ el('h2','Today’s fastest');times(d.board)}
 function fail(e){closeScene();m.textContent='';el('p',e.message);if(e.code===401)el('a','Log in with Discord',m,'btn').href='/login'}
 function open_(k){closeScene();clearInterval(timer);const id=++view;m.textContent='';m.className=k==='countillion'?'':'panel';scrollTo(0,0);$('nav').hidden=false;games[k](id).catch(fail)}
 api('me').then(u=>{day=u.day;el('button','← Menu',$('nav')).onclick=menu;menu()}).catch(fail);
