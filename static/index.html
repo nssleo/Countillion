@@ -109,6 +109,9 @@ h1 span{background:none}
 .cross button{background:#fff;color:#000;border:1px solid #000}
 .cross .right{background:#35c46a;color:#000}.cross .wrong{background:#e5484d;color:#fff}.cross .pick{background:#bbb}
 .watch{font:700 2rem 'Big Shoulders Display',sans-serif;text-align:center}.tabs{display:flex;gap:.5rem;flex-wrap:wrap;justify-content:center}
+.digit{width:110px;height:170px;filter:drop-shadow(0 0 10px #fff) drop-shadow(0 0 28px #fff8)}
+.digit svg{width:100%;height:100%;fill:none;stroke:#fff;stroke-width:4;stroke-linejoin:miter}
+.note.bad{color:#ff3b3b;font-size:1.3rem}
 </style>
 <div class="nums" id="nums" aria-hidden="true"></div>
 <h1 id="logo" aria-label="Countillion"></h1>
@@ -131,22 +134,28 @@ async function profile(uid){clearInterval(timer);const id=++view;m.textContent='
 let marks=[];fetch('/landmarks.json').then(r=>r.json()).then(j=>marks=j).catch(()=>{});
 let scene=null;
 function closeScene(){if(!scene)return;clearInterval(scene.spin);cancelAnimationFrame(scene.raf);scene.root.remove();scene=null;document.body.style.overflow=''}
-function openScene(depth){closeScene();const K=Math.min(3.6,innerHeight*.38/105),root=el('div','',document.body,'scene'),world=el('div','',root,'world');
+function openScene(depth){closeScene();const K=innerHeight/30,root=el('div','',document.body,'scene'),world=el('div','',root,'world');
  el('div','SURFACE',world,'surface');
  const glyphs=['1','7','π','3','e','9','φ','+','5','∞','42','−','8','∑','67','×','√','0'];
- for(let i=0;i<160;i++){const s=el('span',glyphs[i*7%18],world,'deepnum');s.style.cssText=`top:${40+i*31}px;left:${(i*43+i%7*5)%94}%;font-size:${2+i*5%6}rem;rotate:${i*17%40-20}deg`}
+ for(let i=0;i<Math.ceil((innerHeight+800*K)/110);i++){const s=el('span',glyphs[i*7%18],world,'deepnum');s.style.cssText=`top:${40+i*110}px;left:${(i*43+i%7*5)%94}%;font-size:${2+i*5%6}rem;rotate:${i*17%40-20}deg`}
  marks.forEach((k,i)=>{const z=el('div','',world,'mark '+(i%2?'r':'l'));z.style.top=k.points*K+'px';const av=el('div',(k.holder||k.title).match(/[a-z0-9]/i)?.[0].toUpperCase()||'#',z,'av');
   const img=new Image();img.alt='';img.onload=()=>{av.textContent='';av.append(img)};img.src=k.avatar;
   const t=el('div','',z);el('b',k.count.toLocaleString('en-US'),t);el('div',k.title+(k.holder?' · '+k.holder:''),t);el('small',k.points+' m',t)});
  for(let i=0;i<34;i++){const s=el('i','',root,'bubble'),w=3+i*7%11;s.style.cssText=`left:${i*29%100}%;width:${w}px;height:${w}px;animation-duration:${5+i%7}s;animation-delay:-${i%9}s`}
  for(let i=0;i<14;i++){const s=el('i','',root,'streak');s.style.cssText=`left:${i*37%100}%;animation-delay:-${i*.07}s`}
- const diver=el('div','',root,'diver'),body=el('div','',diver,'body');el('div','',body,'ring');el('div','',body,'ring two');const num=el('span','1',body,'digit');let n=1;
+ const diver=el('div','',root,'diver'),body=el('div','',diver,'body');el('div','',body,'ring');el('div','',body,'ring two');const num=el('div','',body,'digit');let n=1;num.innerHTML=gothic(n);
  const top=el('div','',root,'hud'),gauge=el('div','',root,'gauge'),dock=el('div','',root,'dock');
  const quit=el('button','← Menu',root,'quit');quit.onclick=menu;
- const spin=setInterval(()=>{n=(n+1)%10;num.textContent=n;num.animate([{transform:'rotateY(90deg) scale(.6)',filter:'blur(4px)'},{transform:'none',filter:'none'}],{duration:140,easing:'cubic-bezier(.2,1.6,.4,1)'})},180);
+ const spin=setInterval(()=>{n=(n+1)%10;num.innerHTML=gothic(n);num.animate([{transform:'rotateY(90deg) scale(.6)',filter:'blur(4px)'},{transform:'none',filter:'none'}],{duration:140,easing:'cubic-bezier(.2,1.6,.4,1)'})},180);
  document.body.style.overflow='hidden';
  scene={root,world,top,dock,gauge,spin,depth,raf:0,K};camera(depth);return scene}
 function camera(v){scene.depth=v;scene.world.style.transform=`translateY(${innerHeight*.43-v*scene.K}px)`;scene.gauge.textContent=Math.round(v)+' m';scene.root.style.setProperty('--deep',Math.min(1,v/500))}
+// blackletter digits: each stroke is repeated along a slanted pen nib
+const STROKES=['M22 14L40 26V70L26 84L10 72V28Z','M12 30L32 12V82M20 74L32 86L46 74','M10 26L24 13L44 26V38L10 80L22 74L38 86L48 76',
+'M10 22L24 12L42 24V34L24 48L44 60V72L26 86L10 76','M34 12L8 58H48M36 34V80L28 88','M44 14H16L12 44L28 36L44 50V70L26 86L10 74',
+'M42 16L30 12L12 36V70L26 84L44 70V54L30 44L13 56','M8 24L18 14L32 22L46 12L22 60V84M12 50H36','M26 12L42 24V34L12 62V74L26 86L42 74V62L12 34V24Z',
+'M42 40L26 52L10 40V26L24 12L42 26V60L22 86L10 80'];
+const gothic=n=>`<svg viewBox="-4 -4 70 108" aria-hidden="true">${[...Array(12)].map((_,k)=>`<path d="${STROKES[n]}" transform="translate(${k*.8} ${-k*.55})"/>`).join('')}</svg>`;
 function lines(from){scene.world.querySelectorAll('.line').forEach(x=>x.remove());[10,30,50,80,100].forEach((p,i)=>{const l=el('div','',scene.world,'line');l.style.top=(from+p)*scene.K+'px';const t=el('span',`${tiers[i][1]} +${p}`,l);icon(i,t)})}
 function dive(a,total,done){const s=scene,from=total-a.pts,ms=matchMedia('(prefers-reduced-motion:reduce)').matches?0:1400+a.pts*20;
  s.top.textContent='';s.dock.textContent='';el('h2',a.as||a.a||'Time’s up',s.top);s.root.classList.toggle('diving',a.pts>0);let start;
@@ -182,9 +191,9 @@ async countillion(id){const alive=()=>id===view;
   const send=async timeout=>{if(over||busy&&!timeout)return;busy=true;if(timeout){over=true;clearInterval(timer)}
    try{const r=await api('countillion',{i:d.i,answer:inp.value});if(!alive()||!scene)return;
     if(r.wrong){busy=false;if(over){over=false;setTimeout(()=>send(true),600);return}
-     note.textContent='incorrect answer, try again';f.animate([{translate:'-12px'},{translate:'12px'},{translate:'-8px'},{translate:'0'}],300);inp.select();return}
+     note.textContent='Incorrect answer';note.className='note bad';f.animate([{translate:'-12px'},{translate:'12px'},{translate:'-8px'},{translate:'0'}],300);inp.select();return}
     if(r.suggest){busy=false;if(over){over=false;setTimeout(()=>send(true),600);return}
-     inp.value=r.suggest;note.textContent=`Autocorrected to “${r.suggest}”. Lock in again to dive.`;f.animate([{scale:1},{scale:1.04},{scale:1}],350);inp.focus();return}
+     inp.value=r.suggest;note.className='note';note.textContent=`Autocorrected to “${r.suggest}”. Lock in again to dive.`;f.animate([{scale:1},{scale:1.04},{scale:1}],350);inp.focus();return}
     over=true;clearInterval(timer);if(!r.last){return ask(r)}
     dive(r.last,r.total,()=>el('button',r.done?'See results':'Next question',scene.dock,'go').onclick=()=>r.done?finish(r):ask(r))}
    catch(e){fail(e)}};
